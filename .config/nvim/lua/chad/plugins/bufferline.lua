@@ -2,7 +2,6 @@ return {
   "akinsho/bufferline.nvim",
   dependencies = {
     "nvim-tree/nvim-web-devicons",
-    "moll/vim-bbye",
   },
   event = "VimEnter",
   config = function()
@@ -14,8 +13,11 @@ return {
         style_preset = bufferline.style_preset.default, -- or bufferline.style_preset.minimal,
         themable = true,                            -- allows highlight groups to be overridden i.e. sets highlights as default
         numbers = "none",                           -- | "ordinal" | "buffer_id" | "both" | function({ ordinal, id, lower, raise }): string,
-        close_command = "Bdelete! %d",              -- can be a string | function, see "Mouse actions"
-        right_mouse_command = "Bdelete! %d",        -- can be a string | function, see "Mouse actions"
+        -- ✕ / right-click: same as <leader>bd: keeps the layout, and never
+        -- throws away unsaved changes (offers Save and close / Cancel only).
+        -- `Bdelete!` used to discard them silently.
+        close_command = function(buf) require("chad.bufclose").close(buf) end,
+        right_mouse_command = function(buf) require("chad.bufclose").close(buf) end,
         left_mouse_command = "buffer %d",           -- can be a string | function, see "Mouse actions"
         middle_mouse_command = nil,                 -- can be a string | function, see "Mouse actions"
         -- NOTE: this plugin is designed with this icon in mind,

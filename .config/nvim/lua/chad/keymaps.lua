@@ -69,8 +69,14 @@ map("n", "<A-Right>", "<cmd>vertical resize -2<CR>", "Narrower window")
 -- Buffers
 map("n", "<TAB>", "<cmd>bn<CR>", "Next buffer")
 map("n", "<S-TAB>", "<cmd>bp<CR>", "Previous buffer")
-map("n", "<leader>bd", "<cmd>bd<CR>", "Delete buffer")
-map("n", "<leader>bD", "<cmd>bd | bd<CR>", "Delete buffer twice") -- was <leader>bda (made <leader>bd pause)
+-- Close tabs (files in the bufferline) without breaking the layout next to the
+-- file tree; from the tree they act on the selected tab, never the tree.
+-- Unsaved changes are only thrown away by <leader>bX (chad/bufclose.lua).
+map("n", "<leader>bd", function() require("chad.bufclose").close() end, "Close tab (asks to save if unsaved)")
+map("n", "<leader>bD", function() require("chad.bufclose").close_others() end,
+  "Close all other tabs (keeps unsaved ones)")
+map("n", "<leader>bX", function() require("chad.bufclose").discard_and_close() end,
+  "Close tab, DISCARDING its unsaved changes")
 
 -- System clipboard
 map({ "n", "x" }, "<leader>y", [["+y]], "Yank to system clipboard")
