@@ -9,7 +9,9 @@
 --   tree), or become empty if it's the only window;
 -- - from the tree or another non-file window, it acts on the file that is
 --   selected in the bufferline (the one in the window you came from);
--- - unsaved changes: asks Save / Discard / Cancel.
+-- - unsaved changes are never thrown away by <leader>bd, the bufferline's x
+--   or right-click: they only offer "Save & close" or "Cancel" (the default).
+--   Discarding takes a deliberate key, <leader>bX, and only for that one tab.
 local M = {}
 
 local function is_file(buf)
@@ -51,23 +53,32 @@ local function target_file()
   end
 end
 
--- ask about unsaved changes; returns false if the user cancelled
+local function display_name(buf)
+  local name = vim.fn.fnamemodify(vim.api.nvim_buf_get_name(buf), ":t")
+  return name ~= "" and name or "[No Name]"
+end
+
+-- Unsaved changes: offer to save, never to discard. Returns true when the tab
+-- may close (no changes, or saved), false when it must stay open.
 local function settle_unsaved(buf)
   if not vim.bo[buf].modified then return true end
-  local name = vim.fn.fnamemodify(vim.api.nvim_buf_get_name(buf), ":t")
-  local choice = vim.fn.confirm(("Save changes to %s?"):format(name ~= "" and name or "[No Name]"),
-    "&Save\n&Discard\n&Cancel", 1)
-  if choice == 1 then
-    -- silent: right after the dialog, the "written" message would otherwise
-    -- trigger a "Press ENTER" prompt (errors still come through pcall)
-    local ok, err = pcall(vim.api.nvim_buf_call, buf, function() vim.cmd("silent write") end)
-    if not ok then
-      vim.notify(tostring(err), vim.log.levels.ERROR)
-      return false
-    end
-    return true
+  -- default (Enter / Esc) is Cancel: nothing happens unless you choose to save
+  local choice = vim.fn.confirm(
+    ("%s has unsaved changes.\n(To throw them away, close it with <leader>bX)"):format(display_name(buf)),
+    "&Save and close\n&Cancel", 2)
+  if choice ~= 1 then return false end
+  if vim.api.nvim_buf_get_name(buf) == "" then
+    vim.notify("This tab has no file name yet: save it with :w <name> first", vim.log.levels.WARN)
+    return false
   end
-  return choice == 2
+  -- silent: right after the dialog, the "written" message would otherwise
+  -- trigger a "Press ENTER" prompt (errors still come through pcall)
+  local ok, err = pcall(vim.api.nvim_buf_call, buf, function() vim.cmd("silent write") end)
+  if not ok then
+    vim.notify(tostring(err), vim.log.levels.ERROR)
+    return false
+  end
+  return true
 end
 
 local function non_float_wins(tab)
@@ -78,13 +89,14 @@ end
 ---Close a file, keeping windows in place. Without `buf`: the current file
 ---(or, from the tree, the selected one).
 ---@param buf? integer
-function M.close(buf)
+---@param opts? { discard?: boolean } discard: throw away unsaved changes (only <leader>bX)
+function M.close(buf, opts)
   buf = buf or target_file()
   if not is_file(buf) then
     vim.notify("No file to close", vim.log.levels.INFO)
     return
   end
-  if not settle_unsaved(buf) then return end
+  if not (opts and opts.discard) and not settle_unsaved(buf) then return end
 
   local order = files_in_order()
   local idx
@@ -107,8 +119,24 @@ function M.close(buf)
     end
   end
   -- not shown anywhere any more, so :bdelete can't close a window; it keeps
-  -- the file's marks and jumplist like a normal :bd
+  -- the file's marks and jumplist like a normal :bd. The ! is only reached
+  -- with no unsaved changes left, or with discard (<leader>bX).
   pcall(vim.cmd, "bdelete! " .. buf)
+  if opts and opts.discard then
+    vim.notify(("Closed %s, unsaved changes discarded"):format(display_name(buf)), vim.log.levels.WARN)
+  end
+end
+
+---<leader>bX: close only this tab, throwing away its unsaved changes.
+function M.discard_and_close()
+  local buf = target_file()
+  if not is_file(buf) then
+    vim.notify("No file to close", vim.log.levels.INFO)
+    return
+  end
+  local name, had_changes = display_name(buf), vim.bo[buf].modified
+  M.close(buf, { discard = true })
+  if not had_changes then vim.notify(("Closed %s (it had no unsaved changes)"):format(name), vim.log.levels.INFO) end
 end
 
 ---Close every other file, keeping the current one (or, from the tree, the
@@ -132,7 +160,8 @@ function M.close_others()
     end
   end
   if #kept_unsaved > 0 then
-    vim.notify("Kept (unsaved changes): " .. table.concat(kept_unsaved, ", "), vim.log.levels.WARN)
+    vim.notify("Kept (unsaved changes): " .. table.concat(kept_unsaved, ", ")
+      .. ". Save them, or close one with <leader>bX to discard its changes", vim.log.levels.WARN)
   end
 end
 

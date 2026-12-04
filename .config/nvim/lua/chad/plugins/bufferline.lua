@@ -13,8 +13,9 @@ return {
         style_preset = bufferline.style_preset.default, -- or bufferline.style_preset.minimal,
         themable = true,                            -- allows highlight groups to be overridden i.e. sets highlights as default
         numbers = "none",                           -- | "ordinal" | "buffer_id" | "both" | function({ ordinal, id, lower, raise }): string,
-        -- ✕ / right-click: same as <leader>bd (keeps the layout, asks before
-        -- discarding unsaved changes; `Bdelete!` discarded them silently)
+        -- ✕ / right-click: same as <leader>bd: keeps the layout, and never
+        -- throws away unsaved changes (offers Save and close / Cancel only).
+        -- `Bdelete!` used to discard them silently.
         close_command = function(buf) require("chad.bufclose").close(buf) end,
         right_mouse_command = function(buf) require("chad.bufclose").close(buf) end,
         left_mouse_command = "buffer %d",           -- can be a string | function, see "Mouse actions"
