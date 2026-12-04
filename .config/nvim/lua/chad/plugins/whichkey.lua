@@ -12,7 +12,7 @@ return {
       { "<leader>Ri", group = "miri (UB checker)" },
       { "<leader>Rv", group = "tests with output (--nocapture)" },
       { "<leader>C", group = "crates (Cargo.toml)" },
-      { "<leader>b", group = "buffer / breakpoint" },
+      { "<leader>b", group = "tabs / breakpoint" },
       { "<leader>f", group = "find / format" },
       { "<leader>g", group = "git / grep" },
       { "<leader>h", group = "harpoon" },

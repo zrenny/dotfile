@@ -7,8 +7,9 @@
 --   if it was the first), and the cursor stays where it was;
 -- - only when no other file is open does the window close (you end up in the
 --   tree), or become empty if it's the only window;
--- - from the tree or another non-file window, it acts on the file that is
---   selected in the bufferline (the one in the window you came from);
+-- - from the file tree it acts on the tab selected in the bufferline (the
+--   file in the window you came from); in other windows that aren't tabs
+--   (help, quickfix, the output split, ...) it does nothing and says so;
 -- - unsaved changes are never thrown away by <leader>bd, the bufferline's x
 --   or right-click: they only offer "Save & close" or "Cancel" (the default).
 --   Discarding takes a deliberate key, <leader>bX, and only for that one tab.
@@ -38,11 +39,18 @@ local function files_in_order()
   return list
 end
 
--- the file the command is about: the current one, or (from the tree etc.) the
--- one in the previous window, else any window of this tab showing a file
+-- The tab the command is about: the current file; from the file tree, the
+-- tab selected in the bufferline (the file in the window you came from, else
+-- any window of this tab showing a file). In other windows that aren't tabs
+-- (help, quickfix, the output split, ...) nothing: a key acting on a file you
+-- can't see from there would be a surprise. Returns nil and a message then.
+---@return integer?, string?
 local function target_file()
   local cur = vim.api.nvim_get_current_buf()
   if is_file(cur) then return cur end
+  if vim.bo[cur].filetype ~= "NvimTree" then
+    return nil, "This window isn't a tab; close it with :q"
+  end
   local prev = vim.fn.win_getid(vim.fn.winnr("#"))
   if prev ~= 0 and is_file(vim.api.nvim_win_get_buf(prev)) then
     return vim.api.nvim_win_get_buf(prev)
@@ -51,6 +59,7 @@ local function target_file()
     local b = vim.api.nvim_win_get_buf(w)
     if is_file(b) then return b end
   end
+  return nil, "No tab to close"
 end
 
 local function display_name(buf)
@@ -91,12 +100,14 @@ end
 ---@param buf? integer
 ---@param opts? { discard?: boolean } discard: throw away unsaved changes (only <leader>bX)
 function M.close(buf, opts)
-  buf = buf or target_file()
+  local why
+  if not buf then buf, why = target_file() end
   if not is_file(buf) then
-    vim.notify("No file to close", vim.log.levels.INFO)
+    vim.notify(why or "No tab to close", vim.log.levels.INFO)
     return
   end
   if not (opts and opts.discard) and not settle_unsaved(buf) then return end
+  local name, discarding = display_name(buf), vim.bo[buf].modified -- still modified here only with discard
 
   local order = files_in_order()
   local idx
@@ -122,16 +133,16 @@ function M.close(buf, opts)
   -- the file's marks and jumplist like a normal :bd. The ! is only reached
   -- with no unsaved changes left, or with discard (<leader>bX).
   pcall(vim.cmd, "bdelete! " .. buf)
-  if opts and opts.discard then
-    vim.notify(("Closed %s, unsaved changes discarded"):format(display_name(buf)), vim.log.levels.WARN)
+  if discarding then
+    vim.notify(("Closed %s, unsaved changes discarded"):format(name), vim.log.levels.WARN)
   end
 end
 
 ---<leader>bX: close only this tab, throwing away its unsaved changes.
 function M.discard_and_close()
-  local buf = target_file()
+  local buf, why = target_file()
   if not is_file(buf) then
-    vim.notify("No file to close", vim.log.levels.INFO)
+    vim.notify(why or "No tab to close", vim.log.levels.INFO)
     return
   end
   local name, had_changes = display_name(buf), vim.bo[buf].modified
@@ -142,9 +153,9 @@ end
 ---Close every other file, keeping the current one (or, from the tree, the
 ---selected one). Files with unsaved changes are kept, and listed.
 function M.close_others()
-  local keep = target_file()
+  local keep, why = target_file()
   if not is_file(keep) then
-    vim.notify("No file to keep", vim.log.levels.INFO)
+    vim.notify(why or "No tab to keep", vim.log.levels.INFO)
     return
   end
   local kept_unsaved = {}
